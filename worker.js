@@ -183,6 +183,8 @@ function normalizeItems(raw, categories) {
     let s = toMin(it?.start), e = toMin(it?.end);
     const name = String(it?.name || "").trim().slice(0, 120);
     if (s === null || !name) continue;
+    // a wake-up moment is not an activity (the model sometimes stretches it to fill a gap)
+    if (/^(bangun( tidur)?|woke up|wake up|waking up|got up)$/i.test(name)) continue;
     if (e === null || e <= s) e = Math.min(s + 30, 1435);
     if (e <= s) continue;
     items.push({ s, e, name, category: pickCat(it?.category) });
