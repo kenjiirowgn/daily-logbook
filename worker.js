@@ -159,8 +159,10 @@ Return ONLY JSON: {"date_offset":0,"items":[{"start":"HH:MM","end":"HH:MM","name
 Rules:
 - 24-hour HH:MM. Indonesian day parts: pagi 04-11, siang 11-15, sore 15-18, malam 18-24 (e.g. "jam 8 malam" = 20:00, "jam 2 siang" = 14:00). Without a day part, pick the most natural reading for that activity.
 - If only a duration is given ("sejam", "1 jam", "30 menit", "setengah jam", "2 jam"), start it when the previous activity ended.
-- If an end time is missing, end it when the next activity starts; otherwise use a typical duration (meal 30-60 min, prayer 15 min, commute 30-60 min).
+- If an end time is missing, use a typical duration (meal 30-60 min, prayer 15 min, commute 30-60 min, shower 15 min), but never past the next activity's start.
 - Activities must not overlap and must stay within 00:00-23:55.
+- Gaps between activities are fine: never stretch an activity to fill a gap.
+- Moments are not activities: skip "bangun"/"woke up"/"sampai rumah"/"arrived" unless the person gives it a duration.
 - name: short (max 6 words), in the user's own language and wording, capitalised.
 - category: exactly one of these, the closest match: ${categories.join(" | ")}
 - date_offset: -1 only if the text clearly talks about yesterday ("kemarin", "yesterday"); otherwise 0.
