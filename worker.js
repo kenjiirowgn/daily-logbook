@@ -130,6 +130,104 @@ async function sync(db, request) {
   return json({ seq, rows: results, username });
 }
 
+// ---- Text → activities (Workers AI) ----
+const PARSE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const PARSE_DAILY_LIMIT = 60;
+const HM_RE = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/;
+const toMin = t => { const m = String(t).trim().match(HM_RE); return m ? +m[1] * 60 + +m[2] : null; };
+const fromMin = n => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+
+const PARSE_SCHEMA = {
+  type: "object",
+  properties: {
+    date_offset: { type: "integer" },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { start: { type: "string" }, end: { type: "string" }, name: { type: "string" }, category: { type: "string" } },
+        required: ["start", "end", "name", "category"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
+function parsePrompt(categories, now) {
+  return `You turn a person's free-text description of their day (Indonesian or English, casual, may have typos) into a time-ordered activity log.
+Return ONLY JSON: {"date_offset":0,"items":[{"start":"HH:MM","end":"HH:MM","name":"...","category":"..."}]}
+Rules:
+- 24-hour HH:MM. Indonesian day parts: pagi 04-11, siang 11-15, sore 15-18, malam 18-24 (e.g. "jam 8 malam" = 20:00, "jam 2 siang" = 14:00). Without a day part, pick the most natural reading for that activity.
+- If only a duration is given ("sejam", "1 jam", "30 menit", "setengah jam", "2 jam"), start it when the previous activity ended.
+- If an end time is missing, end it when the next activity starts; otherwise use a typical duration (meal 30-60 min, prayer 15 min, commute 30-60 min).
+- Activities must not overlap and must stay within 00:00-23:55.
+- name: short (max 6 words), in the user's own language and wording, capitalised.
+- category: exactly one of these, the closest match: ${categories.join(" | ")}
+- date_offset: -1 only if the text clearly talks about yesterday ("kemarin", "yesterday"); otherwise 0.
+- Skip anything that is not an activity (feelings, plans without a time). Do not invent activities that were not mentioned.
+- It is now ${now}.`;
+}
+
+function normalizeItems(raw, categories) {
+  const lower = categories.map(c => c.toLowerCase());
+  const pickCat = c => {
+    const s = String(c || "").trim().toLowerCase();
+    let i = lower.indexOf(s);
+    if (i < 0) i = lower.findIndex(x => x && (x.includes(s) || s.includes(x)));
+    return categories[i >= 0 ? i : 0];
+  };
+  const items = [];
+  for (const it of Array.isArray(raw) ? raw : []) {
+    let s = toMin(it?.start), e = toMin(it?.end);
+    const name = String(it?.name || "").trim().slice(0, 120);
+    if (s === null || !name) continue;
+    if (e === null || e <= s) e = Math.min(s + 30, 1435);
+    if (e <= s) continue;
+    items.push({ s, e, name, category: pickCat(it?.category) });
+  }
+  items.sort((a, b) => a.s - b.s);
+  const out = [];
+  for (const it of items) {
+    const prev = out[out.length - 1];
+    if (prev && it.s < prev.e) it.s = prev.e;
+    if (it.e - it.s < 5) continue;
+    out.push(it);
+  }
+  return out.slice(0, 40).map(it => ({ start: fromMin(it.s), end: fromMin(it.e), name: it.name, category: it.category }));
+}
+
+async function parseDay(env, request) {
+  const username = await authUser(env.DB, request);
+  if (!username) return json({ error: "Sesi habis. Silakan login lagi." }, 401);
+  if (!env.AI) return json({ error: "AI belum aktif di server." }, 503);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "Bad request" }, 400); }
+  const text = String(body?.text || "").trim().slice(0, 3000);
+  if (text.length < 3) return json({ error: "Tulis dulu aktivitasmu." }, 400);
+  const categories = (Array.isArray(body?.categories) ? body.categories : []).map(c => String(c).slice(0, 40)).filter(Boolean).slice(0, 40);
+  if (!categories.length) categories.push("Work");
+  const now = String(body?.now || "").slice(0, 40) || new Date().toISOString();
+
+  const day = new Date().toISOString().slice(0, 10), key = `parse:${username}:${day}`;
+  const used = await env.DB.prepare("SELECT n FROM attempts WHERE key = ?1").bind(key).first();
+  if (used && used.n >= PARSE_DAILY_LIMIT) return json({ error: "Batas harian tercapai. Coba lagi besok." }, 429);
+  await env.DB.prepare("INSERT INTO attempts (key, n, since) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET n = n + 1").bind(key, Date.now()).run();
+
+  const result = await env.AI.run(PARSE_MODEL, {
+    messages: [{ role: "system", content: parsePrompt(categories, now) }, { role: "user", content: text }],
+    response_format: { type: "json_schema", json_schema: PARSE_SCHEMA },
+    max_tokens: 2048,
+    temperature: 0.1,
+  });
+  let data = result?.response;
+  if (typeof data === "string") {
+    const m = data.match(/\{[\s\S]*\}/);
+    try { data = m ? JSON.parse(m[0]) : null; } catch { data = null; }
+  }
+  if (!data || typeof data !== "object") return json({ error: "AI tidak bisa membaca teksnya. Coba tulis ulang dengan jam yang jelas." }, 422);
+  return json({ date_offset: data.date_offset === -1 ? -1 : 0, items: normalizeItems(data.items, categories) });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -142,6 +240,7 @@ export default {
         case "/api/login": return await login(env.DB, request);
         case "/api/logout": return await logout(env.DB, request);
         case "/api/sync": return await sync(env.DB, request);
+        case "/api/parse": return await parseDay(env, request);
         default: return json({ error: "Not found" }, 404);
       }
     } catch (err) {
