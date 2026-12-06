@@ -402,9 +402,13 @@ body::after{content:"";position:fixed;top:0;left:0;right:0;height:calc(env(safe-
 .cal .day .trk-mini i{font-style:normal;font-size:11px;line-height:13px}
 .cal .day .trk-mini i.more{font-size:8px;font-weight:800;color:var(--navy)}
 .cal .day.streakday .trk-mini i.more,.cal .day.sel .trk-mini i.more{color:#fff}
-.cal .day .rt-dot{position:absolute;left:14px;bottom:5px;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--navy);background:transparent;pointer-events:none}
-.cal .day.streakday .rt-dot,.cal .day.sel .rt-dot{border-color:#fff}
-@media(max-width:620px){.cal .day .trk-mini{right:2px;bottom:2px;grid-template-columns:repeat(2,10px);gap:0}.cal .day .trk-mini.one{grid-template-columns:10px}.cal .day .trk-mini i{font-size:8.5px;line-height:10px}.cal .day .rt-dot{left:12px;bottom:4px;width:5px;height:5px}}
+.cal .day .rt-mini{position:absolute;right:4px;top:3px;font-size:11px;line-height:1;font-weight:800;color:var(--navy);pointer-events:none}
+.cal .day .rt-mini.done{opacity:.4}
+.cal .day.streakday .rt-mini,.cal .day.sel .rt-mini{color:#fff}
+.cal-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:12px 2px 0;font-size:11px;color:var(--muted)}
+.cal-legend span{display:inline-flex;align-items:center;gap:5px}.cal-legend i{font-style:normal;font-size:12px}
+.cal-legend .lg-band{display:inline-block;width:22px;height:10px;border-radius:5px;background:#ff9f1c}
+@media(max-width:620px){.cal .day .trk-mini{right:2px;bottom:2px;grid-template-columns:repeat(2,10px);gap:0}.cal .day .trk-mini.one{grid-template-columns:10px}.cal .day .trk-mini i{font-size:8.5px;line-height:10px}.cal .day .rt-mini{right:2px;top:2px;font-size:9px}}
 .rt-row{cursor:pointer}
 .rt-next{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:12px;color:var(--muted)}
 .mgr-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e3ecfa}
@@ -1339,9 +1343,10 @@ async function dlRtCalendar(reset){const en=dailioIsEN(),st=dlSyncState();if(!st
  catch(err){document.getElementById("dl-modal-body").innerHTML=`<div class="empty">${dlEsc(err.message||"Error")}</div>`}}
 
 /* ---------- Calendar + day detail additions ---------- */
-function dlDecorateCalendar(){const tst=dlTrkState(),rst=dlRtState();document.querySelectorAll("#calendar .day").forEach(b=>{b.querySelectorAll(".trk-mini,.rt-dot").forEach(x=>x.remove());const m=(b.getAttribute("onclick")||"").match(/'(\d{4}-\d{2}-\d{2})'/);if(!m)return;const d=m[1];
+function dlDecorateCalendar(){const tst=dlTrkState(),rst=dlRtState();document.querySelectorAll("#calendar .day").forEach(b=>{b.querySelectorAll(".trk-mini,.rt-dot,.rt-mini").forEach(x=>x.remove());const m=(b.getAttribute("onclick")||"").match(/'(\d{4}-\d{2}-\d{2})'/);if(!m)return;const d=m[1];
  if(d<=TODAY){const hit=tst.list.filter(t=>dlTrkHow(t,d,tst));if(hit.length){const s=document.createElement("span");s.className="trk-mini";const show=hit.length>4?hit.slice(0,3):hit;s.innerHTML=show.map(t=>`<i>${dlEsc(t.emoji)}</i>`).join("")+(hit.length>4?`<i class="more">+${hit.length-3}</i>`:"");s.classList.toggle("one",show.length===1&&hit.length<=4);b.appendChild(s)}}
- if(dlRtDue(d,rst).length){const r=document.createElement("span");r.className="rt-dot";r.title=dailioIsEN()?"Routine":"Rutinitas";b.appendChild(r)}})}
+ const due=dlRtDue(d,rst);if(due.length&&!b.classList.contains("s-end")){const r=document.createElement("span");r.className="rt-mini"+((rst.done[due[0].id]||[]).includes(d)?" done":"");r.title=due.map(x=>x.name).join(", ");r.textContent=(due[0].emoji||"🔁")+(due.length>1?due.length:"");b.appendChild(r)}});
+ const cal=document.getElementById("calendar");if(cal&&!document.getElementById("dl-cal-legend")){const en=dailioIsEN(),lg=document.createElement("div");lg.id="dl-cal-legend";lg.className="cal-legend";lg.innerHTML=`<span><i class="lg-band"></i>${en?"Daily streak":"Streak harian"}</span><span><i>🏃</i>${en?"Activity streak (bottom right)":"Streak aktivitas (kanan bawah)"}</span><span><i>🐶</i>${en?"Routine due (top right)":"Jadwal rutinitas (kanan atas)"}</span>`;cal.after(lg)}}
 function dlDecorateDayDetail(){const box=document.getElementById("daydetail");if(!box)return;const d=selected,en=dailioIsEN(),tst=dlTrkState(),rst=dlRtState(),due=dlRtDue(d,rst);
  let html="";if(d<=TODAY&&tst.list.length)html+=`<div class="head" style="margin-top:18px"><h2>${en?"Streak check-ins":"Check-in streak"}</h2></div><div class="trk-grid">${tst.list.map(t=>{const how=dlTrkHow(t,d,tst);return `<button class="trk-chip small${how?" on":""}" onclick="dlTrkToggle('${t.id}','${d}')"><span class="trk-emoji">${dlEsc(t.emoji)}</span><span class="trk-txt"><small>${dlEsc(t.name)}</small></span>${how?'<i>✓</i>':""}</button>`}).join("")}</div>`;
  if(due.length)html+=`<div class="head" style="margin-top:18px"><h2>${en?"Routines":"Rutinitas"}</h2></div>${dlRtRowsHTML(due,d,rst)}`;
