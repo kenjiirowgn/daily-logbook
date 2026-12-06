@@ -396,10 +396,15 @@ body::after{content:"";position:fixed;top:0;left:0;right:0;height:calc(env(safe-
 .trk-chip i{position:absolute;top:-3px;right:-3px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--navy);color:#fff;font-size:10px;font-style:normal;font-weight:800}
 .trk-chip.small{padding:5px 12px 5px 5px}.trk-chip.small .trk-emoji{width:28px;height:28px;font-size:15px}
 .trk-chip:active{transform:scale(.96)}
-.cal .day .trk-mini{position:absolute;right:4px;bottom:4px;font-size:15px;line-height:1;letter-spacing:-2px;pointer-events:none;filter:drop-shadow(0 1px 1px #0f275433)}
+.trk-chip.trk-add{border-style:dashed;border-color:#b9cdee;background:#f6f9ff}.trk-chip.trk-add .trk-emoji{filter:none;opacity:1;background:#fff;border:1px dashed #b9cdee;font-weight:800;color:var(--navy)}
+.cal .day .trk-mini{position:absolute;right:4px;bottom:4px;display:grid;grid-template-columns:repeat(2,13px);gap:1px;justify-items:center;align-items:center;pointer-events:none}
+.cal .day .trk-mini.one{grid-template-columns:13px}
+.cal .day .trk-mini i{font-style:normal;font-size:11px;line-height:13px}
+.cal .day .trk-mini i.more{font-size:8px;font-weight:800;color:var(--navy)}
+.cal .day.streakday .trk-mini i.more,.cal .day.sel .trk-mini i.more{color:#fff}
 .cal .day .rt-dot{position:absolute;left:14px;bottom:5px;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--navy);background:transparent;pointer-events:none}
 .cal .day.streakday .rt-dot,.cal .day.sel .rt-dot{border-color:#fff}
-@media(max-width:620px){.cal .day .trk-mini{font-size:12px;right:2px;bottom:3px;letter-spacing:-3px}.cal .day .rt-dot{left:12px;bottom:4px;width:5px;height:5px}}
+@media(max-width:620px){.cal .day .trk-mini{right:2px;bottom:2px;grid-template-columns:repeat(2,10px);gap:0}.cal .day .trk-mini.one{grid-template-columns:10px}.cal .day .trk-mini i{font-size:8.5px;line-height:10px}.cal .day .rt-dot{left:12px;bottom:4px;width:5px;height:5px}}
 .rt-row{cursor:pointer}
 .rt-next{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:12px;color:var(--muted)}
 .mgr-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e3ecfa}
@@ -1232,8 +1237,11 @@ function dlAfterSettingChange(){try{renderAll()}catch(e){}if(typeof dlScheduleSy
 
 /* ---------- Emoji activity streaks ---------- */
 const DL_TRK_KEY="dailioTrackersV1";
-const DL_TRK_DEFAULT=[{id:"yoga",emoji:"🧘🏻‍♂️",name:"Yoga",keywords:["yoga"]},{id:"run",emoji:"🏃",name:"Lari",keywords:["lari","jogging","running","run"]},{id:"healthy",emoji:"🥣",name:"Makan sehat",keywords:["makan sehat","salad","healthy","sarapan sehat"]},{id:"plant",emoji:"🪴",name:"Bertanam",keywords:["tanam","bertanam","berkebun","siram tanaman","kebun","gardening","plant"]},{id:"notes",emoji:"📝",name:"Notes",keywords:["nulis","journal","jurnal","journaling","catatan"],reflection:true}];
-function dlTrkState(){let st=null;try{st=JSON.parse(dailioLS(DL_TRK_KEY)||"null")}catch(e){}if(!st||!Array.isArray(st.list))st={list:JSON.parse(JSON.stringify(DL_TRK_DEFAULT)),checkins:{}};st.checkins=st.checkins&&typeof st.checkins==="object"?st.checkins:{};return st}
+const DL_TRK_DEFAULT=[{id:"run",emoji:"🏃",name:"Lari",keywords:["lari","jogging","running","run"]}];
+const DL_TRK_SUGGEST=[["🧘🏻‍♂️","Yoga","yoga"],["🥣","Makan sehat","makan sehat, salad"],["🪴","Bertanam","tanam, berkebun, siram tanaman"],["📝","Jurnal","jurnal, journal, nulis"],["📚","Baca buku","baca, reading"],["🏋️","Gym","gym, workout, angkat beban"]];
+function dlTrkState(){let st=null;try{st=JSON.parse(dailioLS(DL_TRK_KEY)||"null")}catch(e){}if(!st||!Array.isArray(st.list))st={list:JSON.parse(JSON.stringify(DL_TRK_DEFAULT)),checkins:{}};st.checkins=st.checkins&&typeof st.checkins==="object"?st.checkins:{};
+ if(!st.v2&&st.list.map(t=>t.id).sort().join()==="healthy,notes,plant,run,yoga"){st.list=st.list.filter(t=>t.id==="run");Object.keys(st.checkins).forEach(k=>{if(k!=="run")delete st.checkins[k]});st.v2=1;dailioLS(DL_TRK_KEY,JSON.stringify(st))}
+ return st}
 function dlTrkSave(st){dailioLS(DL_TRK_KEY,JSON.stringify(st));dlAfterSettingChange()}
 const dlKwCache=new Map();
 function dlKwRe(kw){if(!dlKwCache.has(kw)){const e=kw.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");dlKwCache.set(kw,new RegExp("(^|[^\\p{L}\\p{N}])"+e+"($|[^\\p{L}\\p{N}])","iu"))}return dlKwCache.get(kw)}
@@ -1249,7 +1257,7 @@ function dlTrkToggle(id,d){const st=dlTrkState(),t=st.list.find(x=>x.id===id),en
 function dlRenderTrackers(){const en=dailioIsEN(),st=dlTrkState();let card=document.getElementById("dl-trk-card");
  if(!card){const streak=document.getElementById("dailio-streak-card");if(!streak)return;card=document.createElement("div");card.id="dl-trk-card";card.className="card";streak.after(card)}
  const chips=st.list.map(t=>{const how=dlTrkHow(t,TODAY,st),n=dlTrkStreak(t,st);return `<button class="trk-chip${how?" on":""}" onclick="dlTrkToggle('${t.id}','${TODAY}')" title="${dlEsc(t.name)}"><span class="trk-emoji">${dlEsc(t.emoji)}</span><span class="trk-txt"><b>${n} ${en?(n===1?"day":"days"):"hari"}</b><small>${dlEsc(t.name)}</small></span>${how?'<i>✓</i>':""}</button>`}).join("");
- card.innerHTML=`<div class="head"><div><h2>${en?"Activity streaks":"Streak aktivitas"}</h2><div class="note">${en?"Counted automatically from your activities. Tap to check in by hand.":"Terhitung otomatis dari aktivitasmu. Tap untuk check-in manual."}</div></div><button class="link" onclick="dlTrkManage()">${en?"Manage":"Kelola"}</button></div><div class="trk-grid">${chips||`<div class="empty">${en?"No streaks yet.":"Belum ada streak."}</div>`}</div>`}
+ card.innerHTML=`<div class="head"><div><h2>${en?"Activity streaks":"Streak aktivitas"}</h2><div class="note">${en?"Counted automatically from your activities. Tap to check in by hand.":"Terhitung otomatis dari aktivitasmu. Tap untuk check-in manual."}</div></div><button class="link" onclick="dlTrkManage()">${en?"Manage":"Kelola"}</button></div><div class="trk-grid">${chips}<button class="trk-chip trk-add" onclick="dlTrkAdd()" title="${en?"Add a streak":"Tambah streak"}"><span class="trk-emoji">＋</span><span class="trk-txt"><b>${en?"Add":"Tambah"}</b><small>${en?"new streak":"streak baru"}</small></span></button></div>`}
 function dlTrkManage(editId){const en=dailioIsEN(),st=dlTrkState(),t=st.list.find(x=>x.id===editId)||{emoji:"",name:"",keywords:[]};
  const rows=st.list.map(x=>`<div class="mgr-row"><span class="mgr-emoji">${dlEsc(x.emoji)}</span><div class="mgr-main"><b>${dlEsc(x.name)}</b><small>${dlEsc((x.keywords||[]).join(", "))}${x.reflection?(en?" · + reflection/notes days":" · + hari ada refleksi/notes"):""}</small></div><button class="actbtn" onclick="dlTrkManage('${x.id}')">✎</button><button class="actbtn" onclick="dlTrkDelete('${x.id}')">×</button></div>`).join("");
  dlModal(en?"Activity streaks":"Streak aktivitas",`${rows}<form class="mgr-form" onsubmit="dlTrkSubmit(event,'${editId||""}')"><div class="mgr-subhead">${editId?(en?"Edit streak":"Edit streak"):(en?"Add a streak":"Tambah streak")}</div>
@@ -1257,10 +1265,17 @@ function dlTrkManage(editId){const en=dailioIsEN(),st=dlTrkState(),t=st.list.fin
   <div class="field"><label>${en?"Counts when an activity contains (comma separated)":"Terhitung kalau nama aktivitas mengandung (pisah dengan koma)"}</label><input id="trk-kw" value="${dlEsc((t.keywords||[]).join(", "))}" placeholder="yoga, stretching"></div>
   <label class="mgr-check"><input type="checkbox" id="trk-ref" ${t.reflection?"checked":""}> ${en?"Also count days with a reflection or activity notes":"Hitung juga hari yang ada refleksi atau notes aktivitas"}</label>
   <div class="actions">${editId?`<button type="button" class="btn ghost" onclick="dlTrkManage()">${en?"Cancel":"Batal"}</button>`:""}<button class="btn primary">${editId?(en?"Save":"Simpan"):(en?"Add streak":"Tambah streak")}</button></div></form>`)}
-function dlTrkSubmit(e,editId){e.preventDefault();const st=dlTrkState(),emoji=document.getElementById("trk-emoji").value.trim(),name=document.getElementById("trk-name").value.trim();if(!emoji||!name)return;
- const keywords=document.getElementById("trk-kw").value.split(",").map(s=>s.trim()).filter(Boolean),reflection=document.getElementById("trk-ref").checked;
- if(editId){const t=st.list.find(x=>x.id===editId);if(t)Object.assign(t,{emoji,name,keywords,reflection})}else st.list.push({id:uid(),emoji,name,keywords,reflection});
- dlTrkSave(st);dlTrkManage()}
+function dlTrkAdd(preset){const en=dailioIsEN(),st=dlTrkState(),p=preset||{emoji:"",name:"",keywords:""};
+ const sugg=DL_TRK_SUGGEST.filter(([e,n])=>!st.list.some(t=>t.name.toLowerCase()===n.toLowerCase())).map(([e,n,k])=>`<button type="button" class="dl-chip" onclick="dlTrkAdd({emoji:'${e}',name:'${n}',keywords:'${k}'})"><span>${e} ${n}</span></button>`).join("");
+ dlModal(en?"New streak":"Streak baru",`<p class="muted" style="line-height:1.55;margin-bottom:12px">${en?"Pick an activity. Past days that already have it are counted right away.":"Pilih kegiatannya. Hari-hari sebelumnya yang sudah ada kegiatan itu langsung ikut terhitung."}</p>${sugg?`<div class="rt-sugg">${sugg}</div>`:""}
+  <form class="mgr-form" style="margin-top:4px" onsubmit="dlTrkSubmit(event,'',true)"><div class="grid2"><div class="field"><label>Emoji</label><input id="trk-emoji" maxlength="12" required value="${dlEsc(p.emoji)}" placeholder="🧘🏻‍♂️"></div><div class="field"><label>${en?"Name":"Nama"}</label><input id="trk-name" maxlength="30" required value="${dlEsc(p.name)}" placeholder="Yoga"></div></div>
+  <div class="field"><label>${en?"Activity names that count (optional, comma separated)":"Nama aktivitas yang dihitung (opsional, pisah koma)"}</label><input id="trk-kw" value="${dlEsc(p.keywords)}" placeholder="${en?"empty = same as the name":"kosong = sama dengan nama"}"></div>
+  <label class="mgr-check"><input type="checkbox" id="trk-ref"> ${en?"Also count days with a reflection or activity notes":"Hitung juga hari yang ada refleksi atau notes aktivitas"}</label>
+  <div class="actions"><button class="btn primary">${en?"Add streak":"Tambah streak"}</button></div></form>`)}
+function dlTrkSubmit(e,editId,quick){e.preventDefault();const st=dlTrkState(),emoji=document.getElementById("trk-emoji").value.trim(),name=document.getElementById("trk-name").value.trim();if(!emoji||!name)return;
+ let keywords=document.getElementById("trk-kw").value.split(",").map(s=>s.trim()).filter(Boolean);if(!keywords.length)keywords=[name.toLowerCase()];const reflection=document.getElementById("trk-ref").checked;
+ let added=null;if(editId){const t=st.list.find(x=>x.id===editId);if(t)Object.assign(t,{emoji,name,keywords,reflection})}else{added={id:uid(),emoji,name,keywords,reflection};st.list.push(added)}
+ dlTrkSave(st);if(quick){closeModal("dl-modal");const n=dlTrkStreak(added,dlTrkState()),en=dailioIsEN();toast(n?`${emoji} ${name}: ${n} ${en?"day streak from your past activities":"hari beruntun dari aktivitas sebelumnya"}`:`${emoji} ${name} ${en?"added":"ditambahkan"}`)}else dlTrkManage()}
 function dlTrkDelete(id){const st=dlTrkState(),t=st.list.find(x=>x.id===id);if(!t||!confirm((dailioIsEN()?"Delete streak ":"Hapus streak ")+t.emoji+" "+t.name+"?"))return;st.list=st.list.filter(x=>x.id!==id);delete st.checkins[id];dlTrkSave(st);dlTrkManage()}
 
 /* ---------- Routines ---------- */
@@ -1325,7 +1340,7 @@ async function dlRtCalendar(reset){const en=dailioIsEN(),st=dlSyncState();if(!st
 
 /* ---------- Calendar + day detail additions ---------- */
 function dlDecorateCalendar(){const tst=dlTrkState(),rst=dlRtState();document.querySelectorAll("#calendar .day").forEach(b=>{b.querySelectorAll(".trk-mini,.rt-dot").forEach(x=>x.remove());const m=(b.getAttribute("onclick")||"").match(/'(\d{4}-\d{2}-\d{2})'/);if(!m)return;const d=m[1];
- if(d<=TODAY){const hit=tst.list.filter(t=>dlTrkHow(t,d,tst));if(hit.length){const s=document.createElement("span");s.className="trk-mini";const max=window.innerWidth<=620?2:3;s.textContent=hit.slice(0,max).map(t=>t.emoji).join("")+(hit.length>max?"+"+(hit.length-max):"");b.appendChild(s)}}
+ if(d<=TODAY){const hit=tst.list.filter(t=>dlTrkHow(t,d,tst));if(hit.length){const s=document.createElement("span");s.className="trk-mini";const show=hit.length>4?hit.slice(0,3):hit;s.innerHTML=show.map(t=>`<i>${dlEsc(t.emoji)}</i>`).join("")+(hit.length>4?`<i class="more">+${hit.length-3}</i>`:"");s.classList.toggle("one",show.length===1&&hit.length<=4);b.appendChild(s)}}
  if(dlRtDue(d,rst).length){const r=document.createElement("span");r.className="rt-dot";r.title=dailioIsEN()?"Routine":"Rutinitas";b.appendChild(r)}})}
 function dlDecorateDayDetail(){const box=document.getElementById("daydetail");if(!box)return;const d=selected,en=dailioIsEN(),tst=dlTrkState(),rst=dlRtState(),due=dlRtDue(d,rst);
  let html="";if(d<=TODAY&&tst.list.length)html+=`<div class="head" style="margin-top:18px"><h2>${en?"Streak check-ins":"Check-in streak"}</h2></div><div class="trk-grid">${tst.list.map(t=>{const how=dlTrkHow(t,d,tst);return `<button class="trk-chip small${how?" on":""}" onclick="dlTrkToggle('${t.id}','${d}')"><span class="trk-emoji">${dlEsc(t.emoji)}</span><span class="trk-txt"><small>${dlEsc(t.name)}</small></span>${how?'<i>✓</i>':""}</button>`}).join("")}</div>`;
